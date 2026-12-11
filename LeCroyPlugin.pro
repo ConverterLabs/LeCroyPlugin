@@ -25,54 +25,53 @@ QT       -= gui
 TARGET = LeCroyPlugin
 TEMPLATE = lib
 
-CONFIG         += plugin
-QT             += widgets
+CONFIG         += plugin c++17
+QT             += widgets network
 
-OBJECTS_DIR=$$builddir
-DESTDIR=$$builddir
+CONFIG(debug, debug|release) {
+    OBJECTS_DIR = $$OUT_PWD/objects/debug
+    MOC_DIR = $$OUT_PWD/generated/debug
+    DESTDIR = $$OUT_PWD/bin/debug
+} else {
+    OBJECTS_DIR = $$OUT_PWD/objects/release
+    MOC_DIR = $$OUT_PWD/generated/release
+    DESTDIR = $$OUT_PWD/bin/release
+}
 
-INCLUDEPATH += C:/msys64/mingw64/include/
-INCLUDEPATH += $$PWD/../LeCroyPlugin/include
-INCLUDEPATH += C:/cpp/libs/VISA/WinNT/Include
-
+LABANALYSER_PLUGINS = $$PWD/../LabAnalyser/src/plugins
+INCLUDEPATH += $$LABANALYSER_PLUGINS
 
 DEFINES +=  LeCroyPlugin_LIBRARY
 DEFINES +=  WIN32_LEAN_AND_MEAN
 
 SOURCES +=\
-            ../LabAnalyser/plugins/InterfaceDataType.cpp \
+            $$LABANALYSER_PLUGINS/InterfaceDataType.cpp \
             DataType/datastorage.cpp \
             LeCroyPlugin.cpp \
             LoadSave/XmlReader.cpp \
             Messenger/messengerclass.cpp \
             Osci/readoscichannel.cpp \
+            Osci/WaveformDecoder.cpp \
             Symbols/createsymbols.cpp \
             worker.cpp \
             Osci/LeCroyClass.cpp
 
 HEADERS += \
-            ../LabAnalyser/plugins/platforminterface.h\
-            ../LabAnalyser/plugins/InterfaceDataType.h \
+            $$LABANALYSER_PLUGINS/platforminterface.h \
+            $$LABANALYSER_PLUGINS/InterfaceDataType.h \
             DataType/datastorage.h \
             LeCroyPlugin.h \
             LoadSave/XmlReader.h \
             Messenger/messengerclass.h \
             Osci/readoscichannel.h \
+            Osci/WaveformDecoder.h \
             Symbols/createsymbols.h \
             worker.h \
             Osci/LeCroyClass.h
 
 
 
-LIBS += -LC:/msys64/mingw64/lib
-#LIBS += -LC:/msys64/mingw64/lib -llibboost_thread-mt
-LIBS += -lws2_32
-LIBS += -LC:/cpp/libs/VISA/WinNT/Lib_x64/msc -lvisa64
-
-
 TARGET          = $$qtLibraryTarget(LeCroyPlugin)
-Debug:DESTDIR         = ../plugins
-Release:DESTDIR         = C:/LA2
 
 #QMAKE_CXXFLAGS_RELEASE += -O1
 QMAKE_CXXFLAGS_RELEASE -= -O

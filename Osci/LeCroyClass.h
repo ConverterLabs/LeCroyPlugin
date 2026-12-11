@@ -20,55 +20,41 @@
 ****************************************************************************/
 #pragma once
 
-//#define LECROYLIBRARY_EXPORT
-
-#include <string>
-#include <sstream>
-#include <vector>
-#include <iomanip>
-#include <iostream>
-
-#include <map>
-#include <boost\any.hpp>
-#include <boost\thread.hpp>
-#include <boost\shared_ptr.hpp>
-#include <boost\variant.hpp>
-
-#include "visa.h"
-
+#include <QByteArray>
 #include <QString>
 #include <QStringList>
 
-#include <QBuffer>
-#include <QMutex>
+#include <memory>
 
+class QDeadlineTimer;
+class QTcpSocket;
+
+// One VICP session, used exclusively by the scope worker thread.
 class LeCroy
 {
 public:
     LeCroy();
-	~LeCroy();	  
-    int Connect(QString IP);
-    int Calibrate();
-    bool CloseConnection();
+    ~LeCroy();
+    bool Connect(const QString &host, quint16 port = 1861);
+    void Calibrate();
+    void CloseConnection();
+    QString ErrorString() const;
 
-    QStringList ReadState(QStringList);
-    void write(QString command, QString logMsg);
-    QStringList read(QString command, QString logMsg);
-    std::vector<unsigned char> readbin(QString command, int size);
-    QStringList CheckStates(QStringList CommandList);
-    int GetStatus() { return status;}
-
+    QStringList ReadState(const QStringList &commands);
+    bool write(const QString &command);
+    QByteArray readbin(const QString &command);
+    QStringList CheckStates(const QStringList &commands);
 
 private:
+    QStringList ReadText(const QString &command, int timeoutMs);
+    QByteArray Query(const QString &command, qsizetype limit, int timeoutMs, int idleTimeoutMs);
+    bool ReadBytes(QByteArray &output, qsizetype count, const QDeadlineTimer &deadline,
+                   int idleTimeoutMs);
+    bool WaitForData(const QDeadlineTimer &deadline, int idleTimeoutMs);
+    bool Fail(const QString &reason);
 
-
-	    // for VISA-communication
-	ViSession defaultRMS;       // connection to main VISA driver
-    ViSession *defaultRM;       // connection to main VISA driver
-    ViSession session;          // connection to device
-    ViStatus status;            // communication status
-    ViUInt32 retCount;          // retur count from string I/O
-    static QMutex mutex;
-
+    std::unique_ptr<QTcpSocket> socket;
+    QString error;
+    quint8 sequence = 0;
 };
 

@@ -22,7 +22,7 @@
 #pragma once
 
 #include <QObject>
-#include "../../LabAnalyser/plugins/InterfaceDataType.h"
+#include "InterfaceDataType.h"
 
 class MessengerClass: public QObject
 {

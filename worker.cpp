@@ -20,292 +20,285 @@
 ****************************************************************************/
 
 #include "worker.h"
-
-//Needed for compiling:
-#define BOOST_SYSTEM_NO_DEPRECATED
-#include <boost/system/error_code.hpp>
-
-#include <iostream>
-#include <fcntl.h>
-#include <stdlib.h>
-#include <boost/program_options.hpp>
-#include <boost/thread.hpp>
-
-#include <iomanip>        // std::put_time
-#include <thread>         // std::this_thread::sleep_until
-#include <chrono>         // std::chrono::system_clock
-#include <ctime>          // std::time_t, std::tm, std::localtime, std::mktime
-
-#include <signal.h>
-#include <vector>
-#include <mutex>
-
-#include <QtWidgets>
-#include <cmath>
-
-#include <QDebug>
-#include <functional>
-#include <QElapsedTimer>
-
-#include "Symbols/createsymbols.h"
 #include "LoadSave/XmlReader.h"
 #include "Osci/readoscichannel.h"
+#include "Symbols/createsymbols.h"
 
+#include <QDeadlineTimer>
+#include <QElapsedTimer>
+#include <QThread>
+#include <algorithm>
+#include <utility>
 
-WorkClass::WorkClass(QString DeviceName_)
-    : QObject(nullptr), SymbolsPublished(false), Messenger(this, DeviceName_)
+namespace
 {
-
-    DeviceName = DeviceName_;
+constexpr int PollIntervalMs = 100;
+constexpr int SymbolWaitMs = 3000;
+constexpr qsizetype SettingsPerQuery = 16;
 }
 
-WorkClass::~WorkClass()
+void ScopeSymbols::Publish(const std::map<QString, DataStorage> &data)
 {
-
-}
-
-
-bool WorkClass::Abort()
-{
-    return abort||Error;
-}
-
-void WorkClass::process()
-{
-    this->ThreadRunning.lock();
-    Messenger.Info( DeviceName + " loaded.");
-
-
-
-    while(!XmlRead && !Abort())
-    {
-        QCoreApplication::processEvents();
-        QThread::msleep(10);
-    }
-
-    if(!Abort())
-    {
-        int status = this->Osci.Connect(this->IP);
-        if(status)
-        {
-           GetMessenger()->Error("Could not connect to Scope. Visa Error Code: " + QString::number(status));
-           this->Error = 1;
-        }
-        else
-            GetMessenger()->Info("Scope Connected");
-    }
-
-    //Set Data Format:
-    if(!Abort()) this->Osci.write("Comm_ForMaT DEF9, WORD, BIN","");
-    if(!Abort()) this->Osci.write("Comm_HeaDeR SHORT","");
-    if(!Abort()) this->Osci.write("WaveForm_SetUp SP,1,NP,0,FP,0,SN,0","");
-
-    ReadStreams = 0;
-    ReadOsciChannel ChannelReader(DeviceName, Messenger, Osci, m_data);
-
-    this->SymbolsPublished = true;
-
-    QStringList ErrorStates = this->Osci.CheckStates(StateRequests);
-    if(ErrorStates.size())
-    {
-        for(auto itt : ErrorStates)
-            Messenger.Error("Visa Command: " + itt + " not found!");
-        Error = true;
-    }
-
-
-    // First Loop
-    while(!Abort())
-    {
-        QElapsedTimer CycleTimer;
-        CycleTimer.start();
-
-        //Send States to Oszi
-        if(SendQueque.size())
-        {
-            LockSendQueque.lock();
-            while(SendQueque.size())
-            {
-                QString ID = SendQueque.front().first;
-                InterfaceData _data = SendQueque.front().second;
-                SendQueque.erase(SendQueque.begin());
-                if(this->StateSetCommands.find(ID)!=this->StateSetCommands.end())
-                {
-                    if(_data.GetDataRaw() != this->m_data[ID].GetDataRaw())
-                    {
-                        if(this->StateSetCommands.find(ID)!=this->StateSetCommands.end())
-                        {
-                            if(_data.GetDataRaw() != this->m_data[ID].GetDataRaw())
-                            {
-                                if(_data.GetDataType().compare("GuiSelection")==0)
-                                        this->Osci.write(this->StateSetCommands[ID] + "\"" + _data.GetGuiSelection().first + "\"'",ID);
-                                else
-                                        this->Osci.write(this->StateSetCommands[ID] + _data.GetString() + "'",ID);
-
-                                this->m_data[ID].SetDataTimeOut(_data.GetDataRaw(), ID, GetMessenger());
-                            }
-                        }
-                    }
-                }
-            }
-            LockSendQueque.unlock();
-        }
-        //Read States from Osci
-        QStringList States = this->Osci.ReadState(StateRequests);
-        if(States.size() == StateRequests.size())
-        {
-            for(int i = 0; i < this->StateIds.size();i++)
-            {
-                {
-                    QString TDate = States[i];
-                    InterfaceData _data = this->m_data[StateIds[i]];
-
-                    _data.SetDataKeepType(TDate);                 
-                    if(_data.GetDataRaw() != this->m_data[StateIds[i]].GetDataRaw())
-                    {
-
-                        this->m_data[StateIds[i]].SetDataRaw(_data.GetDataRaw());          
-                        this->MessageSender("set", StateIds[i], _data);
-                    }
-                }
-            }
-        }
-        else
-        {
-            GetMessenger()->Error("Error in Message Commands, please check the LAdev file!");
-        }
-
-        if(LastTriggerMode == "Single" && this->m_data[DeviceName + "::Trigger::Mode"].GetString() == "Stopped")
-        {
-            ReadStreams = 1;
-        }
-        LastTriggerMode = this->m_data[DeviceName + "::Trigger::Mode"].GetString();
-
-
-
-        if(ReadStreams)
-        {
-            ReadStreams = 0;
-            int Channel = 1;
-            while(m_data.find(DeviceName + "::Channel::C"+ QString::number(Channel) +"::State") != m_data.end())
-            {
-                ChannelReader.ReadChannel(Channel);
-                Channel++;
-            }
-            QString CounterID = DeviceName + "::ChannelRead::Counter";
-            uint32_t tmp = m_data[CounterID].GetUInt32_tData();
-            tmp++;
-            m_data[CounterID].SetDataKeepType(tmp);
-            this->MessageSender("set", CounterID,  m_data[CounterID]);
-            ReadStreams = 0;
-
-        }
-
-        if(this->Calibrate)
-        {
-            this->Calibrate = 0;
-            this->Osci.Calibrate();
-        }
-        QCoreApplication::processEvents();
-       //always use a sleep in this loop or the cpu load will be massive
-       while( CycleTimer.elapsed() < 100)
-       {
-           //process Events
-           QCoreApplication::processEvents();
-           QThread::msleep(1);
-       }
-    }
-
-    this->Osci.CloseConnection();
-    GetMessenger()->Info("Scope Connection Closed");
-
-    if(Error)
-        emit MessageSender("CloseProject",objectName(), InterfaceData());
-
-
-    while(!abort)
-        QThread::msleep(1);
-
-    Messenger.Info( DeviceName + " closed.");
-    this->ThreadRunning.unlock();
-    emit ThreadFinished();
-    Finished = true;
-
-}
-
-void WorkClass::ParseSetCommand(const QString ID,InterfaceData  _data)
-{
-    if(_data.GetType().compare("State"))
-    {
-        LockSendQueque.lock();
-            SendQueque.push_back(QPair<QString,InterfaceData>(ID,_data));
-        LockSendQueque.unlock();
-    }
-    else
-    {
-        if(ID == DeviceName + "::ReadChannels")
-        {
-            if(_data.GetBool())
-            {
-                ReadStreams = 1;
-            }
-        }
-        if(ID == DeviceName + "::Calibrate")
-        {
-            if(_data.GetBool())
-            {
-                this->Calibrate = 1;
-            }
-        }
-    }
-}
-
-
-void WorkClass::MessageReceiver(const QString &Command, const QString &ID, InterfaceData Data)
-{
-
-    //ID always begins with plugin name
-    if(ID.split("::").at(0) != DeviceName)
+    const QMutexLocker lock(&mutex);
+    if (closed || ready)
         return;
 
-    if(Command == "get")
-    {
-        InterfaceData Dat = (this->m_data[ID]);
-        Dat.SetDataRaw(this->m_data[ID].GetData());
-        emit MessageSender("set", ID , Dat);
-    }
-    else if(Command == "load")
-    {
-        CreateSymbols Symbols(this, DeviceName, m_data);
-        XmlReader reader(this,Messenger, m_data, DeviceName,StateIds, StateRequests, StateSetCommands);
-        if(reader.read(Data.GetString()))
-        {
-            abort = true;
-            Error = true;
-        }
-        IP = reader.GetIP();
-        XmlRead = true;
-        Symbols.PublishParameters();
-    }
-    else if(Command.compare("LoadCustomData")==0)
-    {
-
-    }
-    else if(Command.compare("save")==0)
-    {
-
-    }
-    else if(Command == "publish")
-    {
-        emit MessageSender(Command,ID,Data);
-    }
-    else if(Command.compare("set")==0)
-    {
-        ParseSetCommand(ID,Data);
-    }
-    else
-        emit MessageSender(Command,ID,Data);
-    return;
+    for (const auto &[id, value] : data)
+        published.emplace(id, static_cast<const InterfaceData &>(value));
+    ready = true;
+    changed.wakeAll();
 }
 
+InterfaceData *ScopeSymbols::Find(const QString &id)
+{
+    const QMutexLocker lock(&mutex);
+    const QDeadlineTimer deadline(SymbolWaitMs);
+    while (!ready && !closed && !deadline.hasExpired())
+        changed.wait(&mutex, deadline);
 
+    if (closed)
+        return nullptr;
+    const auto it = published.find(id);
+    return it == published.end() ? nullptr : &it->second;
+}
+
+void ScopeSymbols::Close()
+{
+    const QMutexLocker lock(&mutex);
+    closed = true;
+    changed.wakeAll();
+}
+
+WorkClass::WorkClass(QString deviceName, ScopeSymbols &symbols)
+    : name(std::move(deviceName)), symbols(symbols), messenger(this, name), pollTimer(this)
+{
+    pollTimer.setSingleShot(true);
+    connect(&pollTimer, &QTimer::timeout, this, &WorkClass::Poll);
+}
+
+void WorkClass::Load(const QString &path)
+{
+    if (loaded)
+        return;
+    loaded = true;
+
+    CreateSymbols publisher(this, name, data);
+    XmlReader reader(this, messenger, data, name, stateIds, stateRequests, setCommands,
+                     optionalIds, actionCommands);
+    const bool parseFailed = reader.read(path);
+    publisher.PublishParameters();
+    if (parseFailed)
+    {
+        Fail({});
+        return;
+    }
+    symbols.Publish(data);
+
+    if (!scope.Connect(reader.GetIP()) ||
+        !scope.write("Comm_ForMaT DEF9, WORD, BIN") ||
+        !scope.write("Comm_HeaDeR SHORT") ||
+        !scope.write("WaveForm_SetUp SP,1,NP,0,FP,0,SN,0"))
+    {
+        Fail("Scope connection (VICP): " + scope.ErrorString());
+        return;
+    }
+    messenger.Info("Scope Connected");
+
+    const auto unsupported = scope.CheckStates(stateRequests);
+    bool requiredMissing = false;
+    for (qsizetype i = stateRequests.size(); i-- > 0;)
+    {
+        if (!unsupported.contains(stateRequests[i]))
+            continue;
+        const QString id = stateIds[i];
+        if (optionalIds.contains(id))
+        {
+            messenger.Info("Optional scope setting unavailable: " + id);
+            setCommands.remove(id);
+            stateIds.removeAt(i);
+            stateRequests.removeAt(i);
+        }
+        else
+        {
+            messenger.Error("Scope command: " + stateRequests[i] + " not found!");
+            requiredMissing = true;
+        }
+    }
+    if (!scope.ErrorString().isEmpty())
+        Fail("Scope connection (VICP): " + scope.ErrorString());
+    else if (requiredMissing)
+        Fail({});
+    else
+        pollTimer.start(0);
+}
+
+void WorkClass::Fail(const QString &reason)
+{
+    pollTimer.stop();
+    scope.CloseConnection();
+    symbols.Close();
+    messenger.Error(reason);
+    emit MessageSender("CloseProject", name, InterfaceData());
+}
+
+void WorkClass::Poll()
+{
+    if (thread()->isInterruptionRequested())
+        return;
+
+    QElapsedTimer cycle;
+    cycle.start();
+    if (WritePendingSettings())
+    {
+        ReadSettings();
+        if (scope.ErrorString().isEmpty() && std::exchange(readStreams, false))
+            ReadChannels();
+        if (scope.ErrorString().isEmpty() && std::exchange(calibrate, false))
+            scope.Calibrate();
+    }
+
+    if (!scope.ErrorString().isEmpty())
+        Fail("Scope connection (VICP): " + scope.ErrorString());
+    else
+        pollTimer.start(static_cast<int>(std::max<qint64>(0, PollIntervalMs - cycle.elapsed())));
+}
+
+bool WorkClass::WritePendingSettings()
+{
+    auto pending = std::exchange(pendingSettings, {});
+    for (auto &[id, value] : pending)
+    {
+        const auto action = actionCommands.constFind(id);
+        if (action != actionCommands.cend())
+        {
+            if (!scope.write(*action))
+                return false;
+            continue;
+        }
+
+        auto &stored = data.at(id);
+        if (value.GetDataRaw() == stored.GetData())
+            continue;
+
+        QString text = value.GetString();
+        if (value.GetDataType() == "GuiSelection")
+            text = "\"" + text + "\"";
+        if (!scope.write(setCommands.value(id) + text + "'"))
+            return false;
+        stored.SetDataTimeOut(value.GetDataRaw(), id, &messenger);
+    }
+    return true;
+}
+
+void WorkClass::ReadSettings()
+{
+    for (qsizetype start = 0; start < stateRequests.size(); start += SettingsPerQuery)
+    {
+        const auto requests = stateRequests.mid(start, SettingsPerQuery);
+        const auto states = scope.ReadState(requests);
+        if (!scope.ErrorString().isEmpty())
+            return;
+        if (states.size() != requests.size())
+        {
+            messenger.Error("Error in Message Commands, please check the LAdev file!");
+            continue;
+        }
+
+        for (qsizetype i = 0; i < states.size(); ++i)
+        {
+            const auto &id = stateIds[start + i];
+            auto &stored = data.at(id);
+            InterfaceData updated = stored;
+            const auto &reply = states[i];
+            if (updated.GetDataType() == "bool")
+            {
+                if (reply.compare("true", Qt::CaseInsensitive) == 0)
+                    updated.SetData(true);
+                else if (reply.compare("false", Qt::CaseInsensitive) == 0)
+                    updated.SetData(false);
+                else
+                {
+                    bool valid = false;
+                    const int value = reply.toInt(&valid);
+                    if (!valid)
+                        continue;
+                    updated.SetData(value != 0);
+                }
+            }
+            else
+                updated.SetDataKeepType(reply);
+            if (updated.GetDataRaw() != stored.GetDataRaw())
+            {
+                stored.SetDataRaw(updated.GetDataRaw());
+                emit MessageSender("set", id, updated);
+            }
+        }
+    }
+
+    const auto trigger = data.find(name + "::Trigger::Mode");
+    if (trigger != data.end())
+    {
+        const QString mode = trigger->second.GetString();
+        readStreams |= lastTriggerMode == "Single" && mode == "Stopped";
+        lastTriggerMode = mode;
+    }
+}
+
+void WorkClass::ReadChannels()
+{
+    ReadOsciChannel reader(name, messenger, scope, data);
+    bool complete = true;
+    for (int channel = 1; data.count(name + "::Channel::C" + QString::number(channel) + "::State"); ++channel)
+    {
+        if (thread()->isInterruptionRequested() || !scope.ErrorString().isEmpty())
+            return;
+        complete = reader.ReadChannel(channel) && complete;
+    }
+    if (!complete)
+        return;
+
+    const QString id = name + "::ChannelRead::Counter";
+    auto &counter = data.at(id);
+    counter.SetDataKeepType(counter.GetUInt32_tData() + 1);
+    emit MessageSender("set", id, counter);
+}
+
+void WorkClass::ParseSetCommand(const QString &id, InterfaceData &value)
+{
+    const auto raw = value.GetDataRaw();
+    const auto active = boost::get<bool>(&raw);
+    if (setCommands.contains(id))
+        pendingSettings.append({id, value});
+    else if (active && *active)
+    {
+        if (actionCommands.contains(id))
+            pendingSettings.append({id, value});
+        else if (value.GetType() == "State" && id == name + "::ReadChannels")
+            readStreams = true;
+        else if (value.GetType() == "State" && id == name + "::Calibrate")
+            calibrate = true;
+    }
+}
+
+void WorkClass::MessageReceiver(const QString &command, const QString &id, InterfaceData value)
+{
+    if (thread()->isInterruptionRequested() || id.section("::", 0, 0) != name)
+        return;
+
+    if (command == "get")
+    {
+        const auto it = data.find(id);
+        if (it != data.end())
+        {
+            InterfaceData current = it->second;
+            current.SetDataRaw(it->second.GetData());
+            emit MessageSender("set", id, current);
+        }
+    }
+    else if (command == "load")
+        Load(value.GetString());
+    else if (command == "set")
+        ParseSetCommand(id, value);
+    else if (command != "LoadCustomData" && command != "save")
+        emit MessageSender(command, id, value);
+}

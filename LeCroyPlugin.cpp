@@ -20,111 +20,79 @@
 ****************************************************************************/
 
 #include "LeCroyPlugin.h"
-#include "qtimer.h"
+
 #include <QThread>
 
-LeCroyPlugin_Class::LeCroyPlugin_Class(QObject* messenger_): messenger(messenger_)
+LeCroyPlugin_Class::LeCroyPlugin_Class(QObject *messenger)
+    : messenger(messenger)
 {
-
-    //Register Data Types
     qRegisterMetaType<DataPair>("std::pair<boost::shared_ptr<std::vector<double>>, boost::shared_ptr<std::vector<double>>>");
     qRegisterMetaType<InterfaceData>("InterfaceData");
-    connect((this), SIGNAL(objectNameChanged(QString)), this, SLOT(Initialize()));
-
-}
-
-
-void LeCroyPlugin_Class::ThreadFinished()
-{
-    ThreadFinishedSignal = true;
-    Worker = nullptr;
+    connect(this, &QObject::objectNameChanged, this, &LeCroyPlugin_Class::Initialize);
 }
 
 LeCroyPlugin_Class::~LeCroyPlugin_Class()
 {
-    if(Worker != nullptr)
-    {
-        if(Worker->isRunning())
-        {
-            Work->Stop();
-            while(!Work->IsFinished())
-                QThread::msleep(1);
-            Worker->quit();
-            Worker->wait();
-        }
-    }
+    Stop();
+    if (Worker)
+        Worker->wait();
 }
 
 void LeCroyPlugin_Class::Initialize()
 {
+    if (Worker || closed || objectName().isEmpty())
+        return;
+
     Worker = new QThread(this);
+    auto *work = new WorkClass(objectName(), symbols);
+    work->moveToThread(Worker);
+    connect(Worker, &QThread::finished, work, &QObject::deleteLater);
 
-    //Create Workerthread
-    Work = new WorkClass(this->objectName());
-    Work->moveToThread(Worker);
-    Work->setObjectName(this->objectName());
-
-    //Connect
-    connect((Work), SIGNAL(MessageSender(QString,QString,InterfaceData)), messenger, SLOT(MessageReceiver(QString,QString,InterfaceData)));
-    connect((messenger), SIGNAL(MessageSender(QString,QString,InterfaceData)), Work, SLOT(MessageReceiver(QString,QString,InterfaceData)));
-    connect(Worker,SIGNAL (started()), Work, SLOT (process()));
-    connect((Work->GetMessenger()), SIGNAL(MessageSender(QString,QString,InterfaceData)), messenger, SLOT(MessageReceiver(QString,QString,InterfaceData)));
-
-    connect(Work, SIGNAL(ThreadFinished()), Worker, SLOT(quit()));
-    connect(Work, SIGNAL(ThreadFinished()), Worker, SLOT(deleteLater()));
+    if (messenger)
+    {
+        incoming = connect(messenger, SIGNAL(MessageSender(QString,QString,InterfaceData)),
+                           work, SLOT(MessageReceiver(QString,QString,InterfaceData)), Qt::QueuedConnection);
+        outgoing = connect(work, SIGNAL(MessageSender(QString,QString,InterfaceData)),
+                           messenger, SLOT(MessageReceiver(QString,QString,InterfaceData)), Qt::QueuedConnection);
+        notifications = connect(work->GetMessenger(), SIGNAL(MessageSender(QString,QString,InterfaceData)),
+                                messenger, SLOT(MessageReceiver(QString,QString,InterfaceData)), Qt::QueuedConnection);
+    }
 
     Worker->start();
-    Info("LeCroy Plugin Loaded");
-
+    InterfaceData info;
+    info.SetData(QStringLiteral("LeCroy Plugin Loaded"));
+    emit MessageSender("info", objectName(), info);
 }
 
-
-void LeCroyPlugin_Class::MessageReceiver(const QString &Command, const QString &ID, InterfaceData Data)
+void LeCroyPlugin_Class::Stop()
 {
-    return;
+    if (closed)
+        return;
+
+    closed = true;
+    symbols.Close();
+    QObject::disconnect(incoming);
+    QObject::disconnect(outgoing);
+    QObject::disconnect(notifications);
+    if (Worker)
+    {
+        Worker->requestInterruption();
+        Worker->quit();
+    }
 }
 
-QObject* LeCroyPlugin_Class::GetObject()
+void LeCroyPlugin_Class::MessageReceiver(const QString &command, const QString &id, InterfaceData)
+{
+    if (command == "CloseProject" && id == objectName())
+        Stop();
+}
+
+QObject *LeCroyPlugin_Class::GetObject()
 {
     return this;
 }
 
-InterfaceData* LeCroyPlugin_Class::GetSymbol(const QString &ID)
+InterfaceData *LeCroyPlugin_Class::GetSymbol(const QString &id)
 {
-    while(!(Worker))
-        QThread::msleep(1);
-    while(!(Work->HasPublishedSymbols())  && Worker->isRunning() && !Work->IsError())
-        QThread::msleep(1);
-
-    if(Work->IsError())
-        return nullptr;
-
-
-    if(!Worker->isRunning())
-        return nullptr;
-
-    return Work->GetContainer(ID);
+    return Worker ? symbols.Find(id) : nullptr;
 }
-
-
-void LeCroyPlugin_Class::Info(QString text)
-{
-    InterfaceData Data;
-    Data.SetData(text);
-    emit MessageSender("info", this->objectName(), Data);
-}
-
-void LeCroyPlugin_Class::StatusMessage(QString text)
-{
-    InterfaceData Data;
-    Data.SetData(text);
-    emit MessageSender("StatusMessage", this->objectName(), Data);
-}
-
-void LeCroyPlugin_Class::Error(QString text)
-{
-    InterfaceData Data;
-    Data.SetData(text);
-    emit MessageSender("error", this->objectName(), Data);
-}
-

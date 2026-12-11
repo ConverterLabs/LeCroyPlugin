@@ -27,7 +27,7 @@ class ReadOsciChannel
 {
 public:
     ReadOsciChannel(  QString DeviceName_, MessengerClass &messenger_, LeCroy &Osci_ ,  std::map<QString, DataStorage>& data);
-    void ReadChannel(int Channel = 0);
+    bool ReadChannel(int channel);
 
 private:
     std::map<QString, DataStorage> &m_data;

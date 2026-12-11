@@ -20,8 +20,8 @@
 ****************************************************************************/
 
 #pragma once
-#include "../LabAnalyser/plugins/platforminterface.h"
-#include "../LabAnalyser/plugins/InterfaceDataType.h"
+#include "platforminterface.h"
+#include "InterfaceDataType.h"
 #include <QTimer>
 #include <QAction>
 #include "../Messenger/messengerclass.h"
@@ -34,13 +34,11 @@ class DataStorage: public QObject, public InterfaceData
 public:
     DataStorage();
     void SetDataTimeOut(boost::variant<DataTypes> DataIn, QString IDin, MessengerClass* Messenger_);
-    operator InterfaceData() const;
     DataStorage& operator =( InterfaceData&);
     boost::variant<DataTypes> GetData();
        ~DataStorage();
 
 signals:
-    void TimeOut(QString ID);
 
 private slots:
     void TimeOut(void);
@@ -48,7 +46,7 @@ private slots:
 private:
         bool UpdateRequested;
         boost::variant<DataTypes> DataTarget;
-        QTimer *Timer = NULL;
+        QTimer Timer;
         QString _ID;
-        MessengerClass* Messenger;
+        MessengerClass* Messenger = nullptr;
 };

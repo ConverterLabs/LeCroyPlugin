@@ -1,108 +1,171 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<LEDevice DevicePlugin = "LeCroyPlugin.dll" DeviceName = "LeCroyI">
-	<Connection IP = "172.16.2.1"/>
-	<!-- Commands for HD04080-->	
-	<Visa>
-		<Connection  DataType="double" Flag = "r">		
-			<ID> Acquisition::MemorySize</ID>
-			<Command> app.Acquisition.Horizontal.NumPoints</Command> 
-		</Connection>		
-		<Connection  DataType="double">		
-			<ID> Acquisition::SamplePoints</ID>
-			<Command> app.Acquisition.Horizontal.MaxSamples</Command> 
-		</Connection>	
-	    <Connection  DataType="boolean">		
-			<ID> Channel::C1::State </ID>
-			<Command> app.Acquisition.C1.View</Command> 
-		</Connection>	
-		<Connection  DataType="boolean">		
-			<ID> Channel::C2::State </ID>
-			<Command> app.Acquisition.C2.View</Command> 
-		</Connection>	
-		<Connection  DataType="boolean">		
-			<ID> Channel::C3::State </ID>
-			<Command> app.Acquisition.C3.View</Command> 
-			<Selection/>
-		</Connection>	
-		<Connection  DataType="boolean">		
-			<ID> Channel::C4::State </ID>
-			<Command> app.Acquisition.C4.View</Command> 
-			<Selection/>
-		</Connection>	
-		<Connection  DataType="boolean">		
-			<ID> Channel::C1::Invert </ID>
-			<Command> app.Acquisition.C1.Invert</Command> 
-			<Selection/>
-		</Connection>
-		<Connection  DataType="boolean">		
-			<ID> Channel::C2::Invert </ID>
-			<Command> app.Acquisition.C2.Invert</Command> 
-			<Selection/>
-		</Connection>
-		<Connection  DataType="boolean">		
-			<ID> Channel::C3::Invert </ID>
-			<Command> app.Acquisition.C3.Invert</Command> 
-			<Selection/>
-		</Connection>
-		<Connection  DataType="boolean">		
-			<ID> Channel::C4::Invert </ID>
-			<Command> app.Acquisition.C4.Invert</Command> 
-			<Selection/>
-		</Connection>
-		<Connection  DataType="double">		
-			<ID> Channel::C1::Scale </ID>
-			<Command> app.Acquisition.C1.VerScale</Command> 
-			<Selection/>
-		</Connection>
-		<Connection  DataType="double">		
-			<ID> Channel::C2::Scale </ID>
-			<Command> app.Acquisition.C2.VerScale</Command> 
-			<Selection/>
-		</Connection>
-		<Connection  DataType="double">		
-			<ID> Channel::C3::Scale </ID>
-			<Command> app.Acquisition.C3.VerScale</Command> 
-			<Selection/>
-		</Connection>
-		<Connection  DataType="double">		
-			<ID> Channel::C4::Scale </ID>
-			<Command> app.Acquisition.C4.VerScale</Command> 
-			<Selection/>
-		</Connection>
-		<Connection  DataType="GuiSelection">		
-			<ID> Trigger::Mode </ID>
-			<Command> app.Acquisition.TriggerMode</Command> 
-			<Selection>Auto</Selection>
-			<Selection>Normal</Selection>
-			<Selection>Single</Selection>
-			<Selection>Stopped</Selection>
-		</Connection>
-		<Connection  DataType="GuiSelection">		
-			<ID> Trigger::Channel </ID>
-			<Command> app.Acquisition.Trigger.Edge.Source</Command> 
-			<Selection>C1</Selection>
-			<Selection>C2</Selection>
-			<Selection>C3</Selection>
-			<Selection>C4</Selection>
-		    <Selection>Ext</Selection>
-			<Selection>Line</Selection>
-		</Connection>
-		<Connection  DataType="double" >		
-			<ID> Trigger::C1::Level </ID>
-			<Command> app.Acquisition.Trigger.C1Level</Command> 
-		</Connection>
-		<Connection  DataType="double">		
-			<ID> Trigger::C2::Level </ID>
-			<Command> app.Acquisition.Trigger.C2Level</Command> 
-		</Connection>
-		<Connection  DataType="double">		
-			<ID> Trigger::C3::Level </ID>
-			<Command> app.Acquisition.Trigger.C3Level</Command> 
-		</Connection>
-		<Connection  DataType="double">		
-			<ID> Trigger::C4::Level </ID>
-			<Command> app.Acquisition.Trigger.C4Level</Command> 
-		</Connection>
-	</Visa>
+<LEDevice DevicePlugin="LeCroyPlugin.dll" DeviceName="LeCroyI">
+  <!-- HDO4000(A): 4 analog channels. Set IP to the address of this instrument. -->
+  <Connection IP="172.16.2.1"/>
+  <Visa>
+    <!-- Acquisition and timebase -->
+    <Connection DataType="double" Flag="r"><ID>Acquisition::MemorySize</ID><Command>app.Acquisition.Horizontal.NumPoints</Command></Connection>
+    <Connection DataType="double"><ID>Acquisition::SamplePoints</ID><Command>app.Acquisition.Horizontal.MaxSamples</Command></Connection>
+    <Connection DataType="double" Optional="true"><ID>Acquisition::Horizontal::Timebase</ID><Command>app.Acquisition.Horizontal.HorScale</Command></Connection>
+    <Connection DataType="double" Optional="true"><ID>Acquisition::Horizontal::TriggerDelay</ID><Command>app.Acquisition.Horizontal.HorOffset</Command></Connection>
+    <Connection DataType="double" Optional="true"><ID>Acquisition::Horizontal::TriggerDelayOrigin</ID><Command>app.Acquisition.Horizontal.HorOffsetOrigin</Command></Connection>
+    <Connection DataType="double" Flag="r" Optional="true"><ID>Acquisition::Horizontal::Duration</ID><Command>app.Acquisition.Horizontal.AcquisitionDuration</Command></Connection>
+    <Connection DataType="double" Flag="r" Optional="true"><ID>Acquisition::Horizontal::TimePerPoint</ID><Command>app.Acquisition.Horizontal.TimePerPoint</Command></Connection>
+    <Connection DataType="double" Flag="r" Optional="true"><ID>Acquisition::Horizontal::SampleRate</ID><Command>app.Acquisition.Horizontal.SamplingRate</Command></Connection>
+    <Connection DataType="string" Flag="r" Optional="true"><ID>Acquisition::Horizontal::Units</ID><Command>app.Acquisition.Horizontal.HorUnits</Command></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Acquisition::Horizontal::Maximize</ID><Command>app.Acquisition.Horizontal.Maximize</Command><Selection>FixedSampleRate</Selection><Selection>SetMaximumMemory</Selection></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Acquisition::Horizontal::Mode</ID><Command>app.Acquisition.Horizontal.SampleMode</Command><Selection>RealTime</Selection><Selection>Sequence</Selection><Selection>RIS</Selection></Connection>
+    <Connection DataType="int" Optional="true"><ID>Acquisition::Horizontal::Segments</ID><Command>app.Acquisition.Horizontal.NumSegments</Command></Connection>
+    <Connection DataType="double" Optional="true"><ID>Acquisition::Horizontal::SequenceTimeout</ID><Command>app.Acquisition.Horizontal.SequenceTimeout</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Acquisition::Horizontal::SequenceTimeoutEnabled</ID><Command>app.Acquisition.Horizontal.SequenceTimeoutEnable</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Acquisition::Horizontal::ZeroDelay</ID><Command>app.Acquisition.Horizontal.ZeroDelay</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Acquisition::AutoSetup</ID><Command>app.AutoSetup</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Acquisition::ClearSweeps</ID><Command>app.Acquisition.ClearSweeps</Command></Connection>
+
+    <!-- Channel C1 -->
+    <Connection DataType="boolean"><ID>Channel::C1::State</ID><Command>app.Acquisition.C1.View</Command></Connection>
+    <Connection DataType="boolean"><ID>Channel::C1::Invert</ID><Command>app.Acquisition.C1.Invert</Command></Connection>
+    <Connection DataType="double"><ID>Channel::C1::Scale</ID><Command>app.Acquisition.C1.VerScale</Command></Connection>
+    <Connection DataType="double" Optional="true"><ID>Channel::C1::Offset</ID><Command>app.Acquisition.C1.VerOffset</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C1::VariableGain</ID><Command>app.Acquisition.C1.VerScaleVariable</Command></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Channel::C1::Coupling</ID><Command>app.Acquisition.C1.Coupling</Command><Selection>DC50</Selection><Selection>DC1M</Selection><Selection>AC1M</Selection><Selection>Gnd</Selection></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Channel::C1::Bandwidth</ID><Command>app.Acquisition.C1.BandwidthLimit</Command><Selection>Full</Selection><Selection>200MHz</Selection><Selection>20MHz</Selection></Connection>
+    <Connection DataType="double" Optional="true"><ID>Channel::C1::ProbeAttenuation</ID><Command>app.Acquisition.C1.ProbeAttenuation</Command></Connection>
+    <Connection DataType="double" Optional="true"><ID>Channel::C1::Deskew</ID><Command>app.Acquisition.C1.Deskew</Command></Connection>
+    <Connection DataType="int" Optional="true"><ID>Channel::C1::AverageSweeps</ID><Command>app.Acquisition.C1.AverageSweeps</Command></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Channel::C1::EnhancedResolution</ID><Command>app.Acquisition.C1.EnhanceResType</Command><Selection>None</Selection><Selection>0.5bits</Selection><Selection>1bits</Selection><Selection>1.5bits</Selection><Selection>2bits</Selection><Selection>2.5bits</Selection><Selection>3bits</Selection></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Channel::C1::Interpolation</ID><Command>app.Acquisition.C1.InterpolateType</Command><Selection>Linear</Selection><Selection>Sinxx</Selection></Connection>
+    <Connection DataType="boolean" Flag="r" Optional="true"><ID>Channel::C1::Overload</ID><Command>app.Acquisition.C1.Overload</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C1::ShowLastTrace</ID><Command>app.Acquisition.C1.ShowLastTrace</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C1::ShowLabels</ID><Command>app.Acquisition.C1.ViewLabels</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C1::Persistence</ID><Command>app.Acquisition.C1.Persisted</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C1::Persistence3D</ID><Command>app.Acquisition.C1.Persistence3d</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C1::PersistenceMonochrome</ID><Command>app.Acquisition.C1.PersistenceMonoChrome</Command></Connection>
+    <Connection DataType="int" Optional="true"><ID>Channel::C1::PersistenceSaturation</ID><Command>app.Acquisition.C1.PersistenceSaturation</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C1::PersistenceDotJoined</ID><Command>app.Acquisition.C1.PersistDotJoined</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C1::ClearSweeps</ID><Command>app.Acquisition.C1.ClearSweeps</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C1::FindScale</ID><Command>app.Acquisition.C1.FindScale</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C1::ToggleHorizontalScale</ID><Command>app.Acquisition.C1.HorScaleToggle</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C1::ToggleVerticalScale</ID><Command>app.Acquisition.C1.VerScaleToggle</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C1::MoveTraceToFront</ID><Command>app.Acquisition.C1.MoveViewToTopZ</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C1::RemoveAlias</ID><Command>app.Acquisition.C1.RemoveAlias</Command></Connection>
+
+    <!-- Channel C2 -->
+    <Connection DataType="boolean"><ID>Channel::C2::State</ID><Command>app.Acquisition.C2.View</Command></Connection>
+    <Connection DataType="boolean"><ID>Channel::C2::Invert</ID><Command>app.Acquisition.C2.Invert</Command></Connection>
+    <Connection DataType="double"><ID>Channel::C2::Scale</ID><Command>app.Acquisition.C2.VerScale</Command></Connection>
+    <Connection DataType="double" Optional="true"><ID>Channel::C2::Offset</ID><Command>app.Acquisition.C2.VerOffset</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C2::VariableGain</ID><Command>app.Acquisition.C2.VerScaleVariable</Command></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Channel::C2::Coupling</ID><Command>app.Acquisition.C2.Coupling</Command><Selection>DC50</Selection><Selection>DC1M</Selection><Selection>AC1M</Selection><Selection>Gnd</Selection></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Channel::C2::Bandwidth</ID><Command>app.Acquisition.C2.BandwidthLimit</Command><Selection>Full</Selection><Selection>200MHz</Selection><Selection>20MHz</Selection></Connection>
+    <Connection DataType="double" Optional="true"><ID>Channel::C2::ProbeAttenuation</ID><Command>app.Acquisition.C2.ProbeAttenuation</Command></Connection>
+    <Connection DataType="double" Optional="true"><ID>Channel::C2::Deskew</ID><Command>app.Acquisition.C2.Deskew</Command></Connection>
+    <Connection DataType="int" Optional="true"><ID>Channel::C2::AverageSweeps</ID><Command>app.Acquisition.C2.AverageSweeps</Command></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Channel::C2::EnhancedResolution</ID><Command>app.Acquisition.C2.EnhanceResType</Command><Selection>None</Selection><Selection>0.5bits</Selection><Selection>1bits</Selection><Selection>1.5bits</Selection><Selection>2bits</Selection><Selection>2.5bits</Selection><Selection>3bits</Selection></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Channel::C2::Interpolation</ID><Command>app.Acquisition.C2.InterpolateType</Command><Selection>Linear</Selection><Selection>Sinxx</Selection></Connection>
+    <Connection DataType="boolean" Flag="r" Optional="true"><ID>Channel::C2::Overload</ID><Command>app.Acquisition.C2.Overload</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C2::ShowLastTrace</ID><Command>app.Acquisition.C2.ShowLastTrace</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C2::ShowLabels</ID><Command>app.Acquisition.C2.ViewLabels</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C2::Persistence</ID><Command>app.Acquisition.C2.Persisted</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C2::Persistence3D</ID><Command>app.Acquisition.C2.Persistence3d</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C2::PersistenceMonochrome</ID><Command>app.Acquisition.C2.PersistenceMonoChrome</Command></Connection>
+    <Connection DataType="int" Optional="true"><ID>Channel::C2::PersistenceSaturation</ID><Command>app.Acquisition.C2.PersistenceSaturation</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C2::PersistenceDotJoined</ID><Command>app.Acquisition.C2.PersistDotJoined</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C2::ClearSweeps</ID><Command>app.Acquisition.C2.ClearSweeps</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C2::FindScale</ID><Command>app.Acquisition.C2.FindScale</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C2::ToggleHorizontalScale</ID><Command>app.Acquisition.C2.HorScaleToggle</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C2::ToggleVerticalScale</ID><Command>app.Acquisition.C2.VerScaleToggle</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C2::MoveTraceToFront</ID><Command>app.Acquisition.C2.MoveViewToTopZ</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C2::RemoveAlias</ID><Command>app.Acquisition.C2.RemoveAlias</Command></Connection>
+
+    <!-- Channel C3 -->
+    <Connection DataType="boolean"><ID>Channel::C3::State</ID><Command>app.Acquisition.C3.View</Command></Connection>
+    <Connection DataType="boolean"><ID>Channel::C3::Invert</ID><Command>app.Acquisition.C3.Invert</Command></Connection>
+    <Connection DataType="double"><ID>Channel::C3::Scale</ID><Command>app.Acquisition.C3.VerScale</Command></Connection>
+    <Connection DataType="double" Optional="true"><ID>Channel::C3::Offset</ID><Command>app.Acquisition.C3.VerOffset</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C3::VariableGain</ID><Command>app.Acquisition.C3.VerScaleVariable</Command></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Channel::C3::Coupling</ID><Command>app.Acquisition.C3.Coupling</Command><Selection>DC50</Selection><Selection>DC1M</Selection><Selection>AC1M</Selection><Selection>Gnd</Selection></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Channel::C3::Bandwidth</ID><Command>app.Acquisition.C3.BandwidthLimit</Command><Selection>Full</Selection><Selection>200MHz</Selection><Selection>20MHz</Selection></Connection>
+    <Connection DataType="double" Optional="true"><ID>Channel::C3::ProbeAttenuation</ID><Command>app.Acquisition.C3.ProbeAttenuation</Command></Connection>
+    <Connection DataType="double" Optional="true"><ID>Channel::C3::Deskew</ID><Command>app.Acquisition.C3.Deskew</Command></Connection>
+    <Connection DataType="int" Optional="true"><ID>Channel::C3::AverageSweeps</ID><Command>app.Acquisition.C3.AverageSweeps</Command></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Channel::C3::EnhancedResolution</ID><Command>app.Acquisition.C3.EnhanceResType</Command><Selection>None</Selection><Selection>0.5bits</Selection><Selection>1bits</Selection><Selection>1.5bits</Selection><Selection>2bits</Selection><Selection>2.5bits</Selection><Selection>3bits</Selection></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Channel::C3::Interpolation</ID><Command>app.Acquisition.C3.InterpolateType</Command><Selection>Linear</Selection><Selection>Sinxx</Selection></Connection>
+    <Connection DataType="boolean" Flag="r" Optional="true"><ID>Channel::C3::Overload</ID><Command>app.Acquisition.C3.Overload</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C3::ShowLastTrace</ID><Command>app.Acquisition.C3.ShowLastTrace</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C3::ShowLabels</ID><Command>app.Acquisition.C3.ViewLabels</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C3::Persistence</ID><Command>app.Acquisition.C3.Persisted</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C3::Persistence3D</ID><Command>app.Acquisition.C3.Persistence3d</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C3::PersistenceMonochrome</ID><Command>app.Acquisition.C3.PersistenceMonoChrome</Command></Connection>
+    <Connection DataType="int" Optional="true"><ID>Channel::C3::PersistenceSaturation</ID><Command>app.Acquisition.C3.PersistenceSaturation</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C3::PersistenceDotJoined</ID><Command>app.Acquisition.C3.PersistDotJoined</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C3::ClearSweeps</ID><Command>app.Acquisition.C3.ClearSweeps</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C3::FindScale</ID><Command>app.Acquisition.C3.FindScale</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C3::ToggleHorizontalScale</ID><Command>app.Acquisition.C3.HorScaleToggle</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C3::ToggleVerticalScale</ID><Command>app.Acquisition.C3.VerScaleToggle</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C3::MoveTraceToFront</ID><Command>app.Acquisition.C3.MoveViewToTopZ</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C3::RemoveAlias</ID><Command>app.Acquisition.C3.RemoveAlias</Command></Connection>
+
+    <!-- Channel C4 -->
+    <Connection DataType="boolean"><ID>Channel::C4::State</ID><Command>app.Acquisition.C4.View</Command></Connection>
+    <Connection DataType="boolean"><ID>Channel::C4::Invert</ID><Command>app.Acquisition.C4.Invert</Command></Connection>
+    <Connection DataType="double"><ID>Channel::C4::Scale</ID><Command>app.Acquisition.C4.VerScale</Command></Connection>
+    <Connection DataType="double" Optional="true"><ID>Channel::C4::Offset</ID><Command>app.Acquisition.C4.VerOffset</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C4::VariableGain</ID><Command>app.Acquisition.C4.VerScaleVariable</Command></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Channel::C4::Coupling</ID><Command>app.Acquisition.C4.Coupling</Command><Selection>DC50</Selection><Selection>DC1M</Selection><Selection>AC1M</Selection><Selection>Gnd</Selection></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Channel::C4::Bandwidth</ID><Command>app.Acquisition.C4.BandwidthLimit</Command><Selection>Full</Selection><Selection>200MHz</Selection><Selection>20MHz</Selection></Connection>
+    <Connection DataType="double" Optional="true"><ID>Channel::C4::ProbeAttenuation</ID><Command>app.Acquisition.C4.ProbeAttenuation</Command></Connection>
+    <Connection DataType="double" Optional="true"><ID>Channel::C4::Deskew</ID><Command>app.Acquisition.C4.Deskew</Command></Connection>
+    <Connection DataType="int" Optional="true"><ID>Channel::C4::AverageSweeps</ID><Command>app.Acquisition.C4.AverageSweeps</Command></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Channel::C4::EnhancedResolution</ID><Command>app.Acquisition.C4.EnhanceResType</Command><Selection>None</Selection><Selection>0.5bits</Selection><Selection>1bits</Selection><Selection>1.5bits</Selection><Selection>2bits</Selection><Selection>2.5bits</Selection><Selection>3bits</Selection></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Channel::C4::Interpolation</ID><Command>app.Acquisition.C4.InterpolateType</Command><Selection>Linear</Selection><Selection>Sinxx</Selection></Connection>
+    <Connection DataType="boolean" Flag="r" Optional="true"><ID>Channel::C4::Overload</ID><Command>app.Acquisition.C4.Overload</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C4::ShowLastTrace</ID><Command>app.Acquisition.C4.ShowLastTrace</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C4::ShowLabels</ID><Command>app.Acquisition.C4.ViewLabels</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C4::Persistence</ID><Command>app.Acquisition.C4.Persisted</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C4::Persistence3D</ID><Command>app.Acquisition.C4.Persistence3d</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C4::PersistenceMonochrome</ID><Command>app.Acquisition.C4.PersistenceMonoChrome</Command></Connection>
+    <Connection DataType="int" Optional="true"><ID>Channel::C4::PersistenceSaturation</ID><Command>app.Acquisition.C4.PersistenceSaturation</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Channel::C4::PersistenceDotJoined</ID><Command>app.Acquisition.C4.PersistDotJoined</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C4::ClearSweeps</ID><Command>app.Acquisition.C4.ClearSweeps</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C4::FindScale</ID><Command>app.Acquisition.C4.FindScale</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C4::ToggleHorizontalScale</ID><Command>app.Acquisition.C4.HorScaleToggle</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C4::ToggleVerticalScale</ID><Command>app.Acquisition.C4.VerScaleToggle</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C4::MoveTraceToFront</ID><Command>app.Acquisition.C4.MoveViewToTopZ</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Channel::C4::RemoveAlias</ID><Command>app.Acquisition.C4.RemoveAlias</Command></Connection>
+
+    <!-- Trigger -->
+    <Connection DataType="GuiSelection"><ID>Trigger::Mode</ID><Command>app.Acquisition.TriggerMode</Command><Selection>Auto</Selection><Selection>Normal</Selection><Selection>Single</Selection><Selection>Stopped</Selection></Connection>
+    <Connection DataType="GuiSelection"><ID>Trigger::Channel</ID><Command>app.Acquisition.Trigger.Edge.Source</Command><Selection>C1</Selection><Selection>C2</Selection><Selection>C3</Selection><Selection>C4</Selection><Selection>Ext</Selection><Selection>Line</Selection></Connection>
+    <Connection DataType="double"><ID>Trigger::C1::Level</ID><Command>app.Acquisition.Trigger.C1Level</Command></Connection>
+    <Connection DataType="double"><ID>Trigger::C2::Level</ID><Command>app.Acquisition.Trigger.C2Level</Command></Connection>
+    <Connection DataType="double"><ID>Trigger::C3::Level</ID><Command>app.Acquisition.Trigger.C3Level</Command></Connection>
+    <Connection DataType="double"><ID>Trigger::C4::Level</ID><Command>app.Acquisition.Trigger.C4Level</Command></Connection>
+    <Connection DataType="boolean" Flag="r" Optional="true"><ID>Trigger::Ready</ID><Command>app.Acquisition.IsTriggerReady</Command></Connection>
+    <Connection DataType="double" Optional="true"><ID>Trigger::Edge::Level</ID><Command>app.Acquisition.Trigger.Edge.Level</Command></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Trigger::Holdoff::Mode</ID><Command>app.Acquisition.Trigger.HoldoffType</Command><Selection>Off</Selection><Selection>Time</Selection><Selection>Events</Selection></Connection>
+    <Connection DataType="int" Optional="true"><ID>Trigger::Holdoff::Events</ID><Command>app.Acquisition.Trigger.HoldoffEvents</Command></Connection>
+    <Connection DataType="double" Optional="true"><ID>Trigger::Holdoff::Time</ID><Command>app.Acquisition.Trigger.HoldoffTime</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Trigger::FindLevel</ID><Command>app.Acquisition.Trigger.FindLevel</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Trigger::Force</ID><Command>app.Acquisition.ForceTrigger</Command></Connection>
+
+    <!-- Display -->
+    <Connection DataType="GuiSelection" Optional="true"><ID>Display::GridMode</ID><Command>app.Display.GridMode</Command><Selection>Auto</Selection><Selection>Single</Selection><Selection>Dual</Selection><Selection>Quad</Selection><Selection>Quattro</Selection><Selection>XY</Selection></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Display::Persistence</ID><Command>app.Display.Persisted</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Display::ClearSweeps</ID><Command>app.Display.ClearSweeps</Command></Connection>
+
+    <!-- Cursors -->
+    <Connection DataType="boolean" Optional="true"><ID>Cursors::Visible</ID><Command>app.Cursors.View</Command></Connection>
+    <Connection DataType="GuiSelection" Optional="true"><ID>Cursors::Type</ID><Command>app.Cursors.Type</Command><Selection>HorizRel</Selection><Selection>HorizAbs</Selection><Selection>VertRel</Selection><Selection>VertAbs</Selection></Connection>
+    <Connection DataType="double" Optional="true"><ID>Cursors::X1</ID><Command>app.Cursors.XPos1</Command></Connection>
+    <Connection DataType="double" Optional="true"><ID>Cursors::X2</ID><Command>app.Cursors.XPos2</Command></Connection>
+    <Connection DataType="double" Optional="true"><ID>Cursors::Y1</ID><Command>app.Cursors.YPos1</Command></Connection>
+    <Connection DataType="double" Optional="true"><ID>Cursors::Y2</ID><Command>app.Cursors.YPos2</Command></Connection>
+
+    <!-- Measurements -->
+    <Connection DataType="boolean" Optional="true"><ID>Measure::Visible</ID><Command>app.Measure.ShowMeasure</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Measure::Statistics</ID><Command>app.Measure.StatsOn</Command></Connection>
+    <Connection DataType="boolean" Optional="true"><ID>Measure::Histograms</ID><Command>app.Measure.HistoOn</Command></Connection>
+    <Connection DataType="boolean" Flag="a"><ID>Measure::ClearStatistics</ID><Command>app.Measure.ClearSweeps</Command></Connection>
+  </Visa>
 </LEDevice>
-	

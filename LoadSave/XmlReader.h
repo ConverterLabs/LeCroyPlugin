@@ -23,6 +23,7 @@
 #include <QObject>
 #include <QFile>
 #include <QXmlStreamReader>
+#include <QSet>
 #include "../Messenger/messengerclass.h"
 #include "DataType/datastorage.h"
 
@@ -30,8 +31,11 @@ class XmlReader: public QObject
 {
    Q_OBJECT
 public:
-    XmlReader(QObject *parent ,MessengerClass & Messenger_, std::map<QString, DataStorage> &m_data_, QString DeviceName_,    QStringList &StateIds,    QStringList &StateRequests,    QMap<QString, QString> &StateSetCommands);    bool read(QString path);
-    QString errorString() { return QString();};
+    XmlReader(QObject *parent, MessengerClass &messenger, std::map<QString, DataStorage> &data,
+              QString deviceName, QStringList &stateIds, QStringList &stateRequests,
+              QMap<QString, QString> &setCommands, QSet<QString> &optionalIds,
+              QMap<QString, QString> &actionCommands);
+    bool read(QString path);
 
     QString GetIP(){return IP;};
 
@@ -40,18 +44,9 @@ public:
 private:
     QXmlStreamReader reader;
     void readLEDevice();
-    void readConnection();
-    void readIP();
 
     void readVisa();
     void readVisaConnection();
-
-    void ReadDouble(bool ReadOnly, bool WriteOnly);
-    void ReadBoolean(bool ReadOnly, bool WriteOnly);
-    void ReadGuiSelection(bool ReadOnly, bool WriteOnly);
-    void ReadString(bool ReadOnly, bool WriteOnly);
-    void ReadInt(bool ReadOnly, bool WriteOnly);
-    void AddState(QString read_ID, QString read_Command,  InterfaceData data, bool ReadOnly, bool WriteOnly);
 
     QString DeviceName;
 
@@ -61,6 +56,8 @@ private:
     QStringList& StateIds;
     QStringList& StateRequests;
     QMap<QString, QString> &StateSetCommands;
+    QSet<QString> &OptionalIds;
+    QMap<QString, QString> &ActionCommands;
     std::map<QString, DataStorage> &m_data;
 
 };

@@ -20,205 +20,229 @@
 ****************************************************************************/
 
 #include "LeCroyClass.h"
-#include "visa.h"
-#include "math.h"
-#include <string>
-#include <QDebug>
 
-QMutex LeCroy::mutex;
+#include <QDeadlineTimer>
+#include <QNetworkProxy>
+#include <QTcpSocket>
+#include <QThread>
+#include <QtEndian>
 
-//#include <QVector>
+#include <algorithm>
+#include <limits>
 
-LeCroy::LeCroy()  // std::string name, std::string ip)
+namespace
 {
-
-    this->defaultRM = &defaultRMS;
-    int state = viOpenDefaultRM(this->defaultRM);
-    this->session = NULL;
-
+// VICP header layout: operation, version, sequence, reserved, big-endian size.
+// See Teledyne LeCroy's MAUI Remote Control and Automation Manual, "VICP Headers".
+constexpr qsizetype HeaderSize = 8;
+constexpr char Version = 1;
+constexpr quint8 Data = 0x80;
+constexpr quint8 ServiceRequest = 0x08;
+constexpr quint8 EndOfMessage = 0x01;
+constexpr int IoTimeoutMs = 2000;
+constexpr int CancellationCheckMs = 100;
+constexpr int CalibrationTimeoutMs = 15000;
+constexpr int WaveformTimeoutMs = 30000;
+constexpr qsizetype MaxTextBytes = 1024 * 1024;
+constexpr qsizetype MaxWaveformBytes = 220000000;
+constexpr qsizetype ReadChunkBytes = 64 * 1024;
 }
 
+LeCroy::LeCroy() = default;
+LeCroy::~LeCroy() = default;
 
-int LeCroy::Connect(QString IP)
+bool LeCroy::Connect(const QString &host, quint16 port)
 {
     CloseConnection();
-    QString geraet = "VICP::" + IP;
+    error.clear();
+    sequence = 0;
 
-    status = viOpen(*defaultRM, (ViRsrc)geraet.toStdString().c_str(), VI_NULL,2000, &session);
-    if (status < VI_SUCCESS) {
-        session = NULL;
-        return status;
-    }
+    // Construct the socket here so it lives in the worker thread, not in the GUI thread.
+    socket = std::make_unique<QTcpSocket>();
+    socket->setProxy(QNetworkProxy::NoProxy);
+    socket->setReadBufferSize(MaxTextBytes);
+    socket->connectToHost(host.trimmed(), port);
+    if (socket->state() != QAbstractSocket::ConnectedState &&
+        !socket->waitForConnected(IoTimeoutMs))
+        return Fail(socket->errorString());
 
-    status = viSetAttribute(session, VI_ATTR_TMO_VALUE, 2000);
-    if (status < VI_SUCCESS) {
-        session = NULL;
-        return status;
-    }
-    else {
-        return status;
-    }
+    socket->setSocketOption(QAbstractSocket::LowDelayOption, 1);
+    return true;
 }
 
-int LeCroy::Calibrate()
+void LeCroy::CloseConnection()
 {
-    status = viSetAttribute(session, VI_ATTR_TMO_VALUE, 15000);
-    if (status < VI_SUCCESS) {
-        std::cout << "Setting time out failed";
-    }
-
-    QString command = "*CAL?";
-    QString logMsg = "Calibrating oscilloscope";
-    read(command, logMsg);
-
-    std::cout << "Setting time out to 0.5 seconds";
-    status = viSetAttribute(session, VI_ATTR_TMO_VALUE, 1000);
-    if (status < VI_SUCCESS) {
-        std::cout << "Setting time out failed";
-    }
-
-
-    return 0;
+    socket.reset();
 }
 
-bool LeCroy::CloseConnection()
+QString LeCroy::ErrorString() const
 {
-    if (session!=NULL){
-        status = viClose(session);
-        if (status < VI_SUCCESS){
+    return error;
+}
+
+bool LeCroy::Fail(const QString &reason)
+{
+    error = reason;
+    // After an incomplete message its remaining bytes cannot be treated as a new reply.
+    CloseConnection();
+    return false;
+}
+
+bool LeCroy::write(const QString &command)
+{
+    if (!socket)
+        return false;
+    if (QThread::currentThread()->isInterruptionRequested())
+        return Fail(QStringLiteral("VICP request cancelled"));
+
+    const QByteArray payload = command.toUtf8();
+    if (payload.size() > std::numeric_limits<quint32>::max())
+        return Fail(QStringLiteral("VICP command is too large"));
+
+    sequence = sequence == 255 ? 1 : sequence + 1;
+    QByteArray frame(HeaderSize, '\0');
+    frame[0] = static_cast<char>(Data | EndOfMessage);
+    frame[1] = Version;
+    frame[2] = static_cast<char>(sequence);
+    qToBigEndian(static_cast<quint32>(payload.size()), frame.data() + 4);
+    frame.append(payload);
+    if (socket->write(frame) != frame.size())
+        return Fail(socket->errorString());
+
+    const QDeadlineTimer deadline(IoTimeoutMs);
+    while (socket->bytesToWrite() > 0)
+    {
+        if (deadline.hasExpired())
+            return Fail(QStringLiteral("VICP send timed out"));
+        if (!socket->waitForBytesWritten(static_cast<int>(deadline.remainingTime())))
+            return Fail(socket->errorString());
+    }
+    return true;
+}
+
+bool LeCroy::ReadBytes(QByteArray &output, qsizetype count, const QDeadlineTimer &deadline,
+                       int idleTimeoutMs)
+{
+    while (count > 0)
+    {
+        if (!WaitForData(deadline, idleTimeoutMs))
             return false;
-        }
-        else{
+
+        const QByteArray chunk = socket->read(std::min(count, ReadChunkBytes));
+        if (chunk.isEmpty())
+            return Fail(QStringLiteral("VICP connection closed during response"));
+        output.append(chunk);
+        count -= chunk.size();
+    }
+    return true;
+}
+
+bool LeCroy::WaitForData(const QDeadlineTimer &deadline, int idleTimeoutMs)
+{
+    const QDeadlineTimer idleDeadline(idleTimeoutMs);
+    for (;;)
+    {
+        if (QThread::currentThread()->isInterruptionRequested())
+            return Fail(QStringLiteral("VICP response cancelled"));
+        const qint64 timeLeft = std::min(deadline.remainingTime(), idleDeadline.remainingTime());
+        if (timeLeft == 0)
+            return Fail(QStringLiteral("VICP response timed out"));
+        if (socket->bytesAvailable() > 0)
             return true;
-        }
-        session = NULL;
-    }
-    else{
-        return  true;
+
+        socket->waitForReadyRead(static_cast<int>(std::min<qint64>(timeLeft, CancellationCheckMs)));
+        if (!socket->bytesAvailable() && socket->state() != QAbstractSocket::ConnectedState)
+            return Fail(socket->errorString());
     }
 }
 
-
-LeCroy::~LeCroy()
+QByteArray LeCroy::Query(const QString &command, qsizetype limit, int timeoutMs, int idleTimeoutMs)
 {
+    if (!write(command))
+        return {};
 
-}
-
-
-
-QStringList LeCroy::read(QString command, QString logMsg)
-{
-    // creating log message for debugging
-
-
-    mutex.lock();
-
-    status = viWrite(session, (ViBuf)command.toStdString().c_str(), command.length(), &retCount);
-    if (status < VI_SUCCESS)
+    const QDeadlineTimer deadline(timeoutMs);
+    QByteArray reply;
+    QByteArray header;
+    header.reserve(HeaderSize);
+    for (;;)
     {
-        qDebug() << "Sending command failed";
-        qDebug()  << "VISA error code:" << status;
-    }
+        header.resize(0);
+        if (!ReadBytes(header, HeaderSize, deadline, idleTimeoutMs))
+            return {};
 
-
-    unsigned char buffer[1024];
-    for (int i =0; i < sizeof(buffer); i++) buffer[i] = ' ';
-
-    status = viRead(session, (ViPBuf)buffer, (ViUInt32)sizeof(buffer), &retCount);
-    mutex.unlock();
-
-
-    if (status < VI_SUCCESS) {
-        qDebug()  << logMsg << "failed";
-        qDebug()  << "VISA error code:" << status;
-    }
-    QString Answer(QString::fromLocal8Bit((const char*) buffer,retCount));
-    auto AnswerParts = Answer.simplified().split(";");
-
-
-
-
-    return AnswerParts;
-}
-
-QStringList LeCroy::CheckStates(QStringList CommandList)
-{
-    QString  logMsg = "";
-    QStringList ErrorCommands;
-
-    for(auto itt : CommandList)
-    {
-        QStringList Answers = read(itt,logMsg);
-        if(Answers[0].contains("VBS Object doesn't support this property or method"))
+        const auto operation = static_cast<quint8>(header[0]);
+        const quint32 count = qFromBigEndian<quint32>(header.constData() + 4);
+        const bool hasData = operation & Data;
+        if (header[1] != Version || (!hasData && count != 0))
         {
-            ErrorCommands.push_back(itt);
+            Fail(QStringLiteral("Invalid VICP response header"));
+            return {};
         }
-    }
+        if (count > limit - reply.size())
+        {
+            Fail(QStringLiteral("VICP response exceeds the size limit"));
+            return {};
+        }
+        if (!ReadBytes(reply, count, deadline, idleTimeoutMs))
+            return {};
 
-    return ErrorCommands;
-}
-
-QStringList LeCroy::ReadState(QStringList CommandList)
-{
-    QString  command;
-    for(int i = 0; i < CommandList.size();i++)
-    {
-        command.append(CommandList[i]);
-    }
-
-    QString  logMsg = "";
-    QStringList Answers = read(command,logMsg);
-    try
-    {
-        if(Answers.size()>2)
-            for(int i = 0; i < Answers.size(); i++)
-            {
-                if(Answers[i].split(" ").size()>1)
-                    Answers[i] = Answers[i].split(" ").at(1).simplified();
-            }
-    }
-    catch(...)
-    {
-        qDebug() << Answers;
-    }
-    return Answers;
-}
-
-void LeCroy::write(QString command, QString logMsg)
-{
-    mutex.lock();
-    status = viWrite(session, (ViBuf)command.toStdString().c_str(), command.length(), &retCount);
-    mutex.unlock();
-     if (status < VI_SUCCESS) {
-        qDebug()  << logMsg << "failed";
-        qDebug()  << "VISA error code:" << status;
+        // Older scopes do not echo the sequence. Requests are serialized and a
+        // failed transfer closes the session, so no replies are left outstanding.
+        const bool serviceRequest = !hasData && (operation & ServiceRequest);
+        if (!serviceRequest && (operation & EndOfMessage) && (hasData || !reply.isEmpty()))
+            return reply;
     }
 }
 
-std::vector<unsigned char> LeCroy::readbin(QString command, int size)
+QStringList LeCroy::ReadText(const QString &command, int timeoutMs)
 {
-    mutex.lock();
+    const QByteArray reply = Query(command, MaxTextBytes, timeoutMs, timeoutMs);
+    if (!error.isEmpty())
+        return {};
+    return QString::fromLocal8Bit(reply).trimmed().split(';');
+}
 
-    status = viWrite(session, (ViBuf)command.toStdString().c_str(), command.length(), &retCount);
-    if (status < VI_SUCCESS)
+void LeCroy::Calibrate()
+{
+    ReadText(QStringLiteral("*CAL?"), CalibrationTimeoutMs);
+}
+
+QStringList LeCroy::CheckStates(const QStringList &commands)
+{
+    QStringList unsupported;
+    for (const QString &command : commands)
     {
-        qDebug() << "Sending command failed";
-        qDebug()  << "VISA error code:" << status;
+        const QStringList answers = ReadText(command, IoTimeoutMs);
+        if (answers.isEmpty())
+            break;
+        const auto &reply = answers.first();
+        if (reply.contains("doesn't support this property or method", Qt::CaseInsensitive) ||
+            reply.contains("does not support this property or method", Qt::CaseInsensitive) ||
+            reply.startsWith("VBS Object required", Qt::CaseInsensitive))
+            unsupported.append(command);
     }
+    return unsupported;
+}
 
-    std::vector<unsigned char> buffer;
-    buffer.resize(220e6);
-    for (int i =0; i< buffer.size(); i++) buffer[i] = ' ';
+QStringList LeCroy::ReadState(const QStringList &commands)
+{
+    if (commands.isEmpty())
+        return {};
 
-    status = viRead(session, (ViPBuf)&(buffer[0]), (ViUInt32)buffer.size(), &retCount);
-
-    mutex.unlock();
-
-    if (status < VI_SUCCESS) {
-
-        qDebug()  << "VISA error code:" << status;
+    QStringList answers = ReadText(commands.join(QString()), IoTimeoutMs);
+    if (answers.size() == commands.size() + 1 && answers.last().trimmed().isEmpty())
+        answers.removeLast();
+    for (QString &answer : answers)
+    {
+        answer = answer.trimmed();
+        if (answer.startsWith("VBS ", Qt::CaseInsensitive))
+            answer = answer.mid(4).trimmed();
     }
+    return answers;
+}
 
-    buffer.erase(buffer.begin()+retCount,buffer.end());
-    return buffer;
+QByteArray LeCroy::readbin(const QString &command)
+{
+    return Query(command, MaxWaveformBytes, WaveformTimeoutMs, IoTimeoutMs);
 }

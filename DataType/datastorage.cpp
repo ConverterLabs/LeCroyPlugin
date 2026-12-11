@@ -23,7 +23,8 @@
 
 DataStorage::DataStorage():UpdateRequested(false)
 {
-
+    Timer.setSingleShot(true);
+    connect(&Timer, &QTimer::timeout, this, &DataStorage::TimeOut);
 }
 
 DataStorage::~DataStorage()
@@ -57,16 +58,7 @@ void DataStorage::SetDataTimeOut(boost::variant<DataTypes> DataIn,QString IDin, 
     this->DataTarget = DataIn;
 
 
-    if(Timer)
-    {
-        Timer->stop();
-        delete Timer;
-    }
-    Timer = new QTimer;
-    connect(Timer,SIGNAL(timeout()),this,SLOT(TimeOut()));
-    Timer->setInterval(300);
-    Timer->setSingleShot(true);
-    Timer->start();
+    Timer.start(300);
 
 }
 

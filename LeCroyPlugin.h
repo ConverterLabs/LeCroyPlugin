@@ -22,6 +22,7 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QtPlugin>
 #include "worker.h"
 #include "DataType/datastorage.h"
@@ -40,7 +41,6 @@ public:
 
 public slots:
     void MessageReceiver(const QString &Command, const QString &ID, InterfaceData Data) Q_DECL_OVERRIDE;
-    void ThreadFinished();
 private slots:
     void Initialize();
 
@@ -48,18 +48,15 @@ signals:
     void MessageSender(const QString &Command, const QString &ID, InterfaceData Data) Q_DECL_OVERRIDE;
 
 private:
-    void Info(QString text);
-    void Error(QString text);
-    void StatusMessage(QString text);
+    void Stop();
 
-    WorkClass* Work;
-    QObject* messenger;
-    QThread* Worker;
-
-    bool ThreadFinishedSignal = false;
-
-  //
-
+    QPointer<QObject> messenger;
+    ScopeSymbols symbols;
+    QThread* Worker = nullptr;
+    QMetaObject::Connection incoming;
+    QMetaObject::Connection outgoing;
+    QMetaObject::Connection notifications;
+    bool closed = false;
 };
 
 class LeCroyPlugin_Class_Fabric : public QObject, Platform_Fabric
@@ -68,9 +65,10 @@ class LeCroyPlugin_Class_Fabric : public QObject, Platform_Fabric
     Q_PLUGIN_METADATA(IID "TUD/ETI/LE/LAB_GUI_V1")
     Q_INTERFACES(Platform_Fabric)
 public:
-    Platform_Interface* GetInterface(QObject* messenger) Q_DECL_OVERRIDE {
-        return dynamic_cast<Platform_Interface*>(new LeCroyPlugin_Class(messenger))
-                ;}
+    Platform_Interface* GetInterface(QObject* messenger) Q_DECL_OVERRIDE
+    {
+        return new LeCroyPlugin_Class(messenger);
+    }
 };
 
 

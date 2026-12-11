@@ -20,302 +20,140 @@
 ****************************************************************************/
 
 #include "XmlReader.h"
-#include <QDebug>
-#include <QFile>
-#include <QDir>
 
-XmlReader::XmlReader(QObject *parent,MessengerClass & Messenger_, std::map<QString, DataStorage> &m_data_, QString DeviceName_, QStringList &StateIds_, QStringList &StateRequests_, QMap<QString, QString> &StateSetCommands_):
-    QObject(parent),
-    DeviceName(DeviceName_),
-    Messenger( Messenger_),
-    StateIds(StateIds_),
-    StateRequests(StateRequests_),
-    StateSetCommands(StateSetCommands_),
-    m_data(m_data_)
+#include <utility>
+
+XmlReader::XmlReader(QObject *parent, MessengerClass &messenger, std::map<QString, DataStorage> &data,
+                     QString deviceName, QStringList &stateIds, QStringList &stateRequests,
+                     QMap<QString, QString> &setCommands, QSet<QString> &optionalIds,
+                     QMap<QString, QString> &actionCommands)
+    : QObject(parent), DeviceName(std::move(deviceName)), Messenger(messenger), StateIds(stateIds),
+      StateRequests(stateRequests), StateSetCommands(setCommands), OptionalIds(optionalIds),
+      ActionCommands(actionCommands), m_data(data)
 {
-
 }
 
-bool XmlReader::read(QString Path)
+bool XmlReader::read(QString path)
 {
-
-    bool Error = false;
-    QFile file(Path);
-    QDir T(QFileInfo(file).absoluteDir());
-    if(!file.open(QFile::ReadOnly | QFile::Text)){
-        Messenger.Error("Error reading " + Path + ": " + file.errorString());
+    QFile file(path);
+    if (!file.open(QFile::ReadOnly | QFile::Text))
+    {
+        Messenger.Error("Error reading " + path + ": " + file.errorString());
         return true;
     }
-    reader.setDevice(&file);
 
-    if (reader.readNextStartElement()) {
-        if (reader.name() == QString("LEDevice"))
+    reader.setDevice(&file);
+    if (reader.readNextStartElement())
+    {
+        if (reader.name() == QStringLiteral("LEDevice"))
             readLEDevice();
         else
-        {
-            reader.raiseError(QObject::tr("Not a Parameter file!"));
-            Messenger.Error("Error parsing " + Path + ": " + reader.errorString());
-            Error = true;
-        }
+            reader.raiseError(tr("Not a Parameter file!"));
     }
-    file.close();
+    while (!reader.atEnd())
+        reader.readNext();
 
-    if(reader.error())
+    if (reader.hasError() || IP.isEmpty())
     {
-        Messenger.Error("Error parsing " + Path + ": " + reader.errorString());
+        Messenger.Error("Error parsing " + path + ": " +
+                        (reader.hasError() ? reader.errorString() : QStringLiteral("IP tag not found")));
+        return true;
     }
-
-    if(IP.isEmpty())
-    {
-        Messenger.Error("Error parsing " + Path + ": " + "IP tag not found");
-        Error = 1;
-    }
-
-
-    return Error||reader.error();
-
+    return false;
 }
 
 void XmlReader::readLEDevice()
 {
-    while(reader.readNextStartElement()){
-       if(reader.name() == QString("Connection"))
-            readConnection();
-       else if(reader.name() == QString("Visa"))
+    while (reader.readNextStartElement())
+    {
+        if (reader.name() == QStringLiteral("Connection"))
+        {
+            IP = reader.attributes().value("IP").trimmed().toString();
+            reader.skipCurrentElement();
+        }
+        else if (reader.name() == QStringLiteral("Visa"))
             readVisa();
-       else
-           reader.skipCurrentElement();
-   }
+        else
+            reader.skipCurrentElement();
+    }
 }
 
 void XmlReader::readVisa()
 {
-
-    while(reader.readNextStartElement()){
-       if(reader.name() == QString("Connection"))
+    while (reader.readNextStartElement())
+    {
+        if (reader.name() == QStringLiteral("Connection"))
             readVisaConnection();
-       else
-           reader.skipCurrentElement();
-   }
+        else
+            reader.skipCurrentElement();
+    }
 }
-
-void XmlReader::ReadDouble(bool ReadOnly, bool WriteOnly)
-{
-    InterfaceData Data;
-    if(ReadOnly)
-        Data.SetType("Data");
-    else
-        Data.SetType("Parameter");
-
-    Data.SetData((double) 0.0);
-
-    QString read_ID;
-    QString read_Command;
-
-    while(reader.readNextStartElement()){
-       if(reader.name() == QString("ID"))
-            read_ID = reader.readElementText().trimmed();
-       else if(reader.name() == QString("Command"))
-            read_Command = reader.readElementText().trimmed();
-       else
-           reader.skipCurrentElement();
-   }
-
-    AddState(read_ID, read_Command, Data, ReadOnly, WriteOnly);
-
-}
-
-
-void XmlReader::ReadInt(bool ReadOnly, bool WriteOnly)
-{
-    InterfaceData Data;
-    if(ReadOnly)
-        Data.SetType("Data");
-    else
-        Data.SetType("Parameter");
-
-    Data.SetData((uint32_t) 0);
-
-    QString read_ID;
-    QString read_Command;
-
-    while(reader.readNextStartElement()){
-       if(reader.name() == QString("ID"))
-            read_ID = reader.readElementText().trimmed();
-       else if(reader.name() == QString("Command"))
-            read_Command = reader.readElementText().trimmed();
-       else
-           reader.skipCurrentElement();
-   }
-
-    AddState(read_ID, read_Command, Data, ReadOnly, WriteOnly);
-
-}
-
-
-void XmlReader::ReadString(bool ReadOnly, bool WriteOnly)
-{
-    InterfaceData Data;
-    if(ReadOnly)
-        Data.SetType("Data");
-    else
-        Data.SetType("Parameter");
-
-    Data.SetData(QString(" "));
-
-    QString read_ID;
-    QString read_Command;
-
-    while(reader.readNextStartElement()){
-       if(reader.name() == QString("ID"))
-            read_ID = reader.readElementText().trimmed();
-       else if(reader.name() == QString("Command"))
-            read_Command = reader.readElementText().trimmed();
-       else
-           reader.skipCurrentElement();
-   }
-
-    AddState(read_ID, read_Command, Data, ReadOnly, WriteOnly);
-}
-
-
-void XmlReader::ReadBoolean(bool ReadOnly, bool WriteOnly)
-{
-    InterfaceData Data;
-    if(ReadOnly)
-        Data.SetType("Data");
-    else
-        Data.SetType("Parameter");
-
-    Data.SetData(false);
-
-    QString read_ID;
-    QString read_Command;
-
-    while(reader.readNextStartElement()){
-       if(reader.name() == QString("ID"))
-            read_ID = reader.readElementText().trimmed();
-       else if(reader.name() == QString("Command"))
-            read_Command = reader.readElementText().trimmed();
-       else
-           reader.skipCurrentElement();
-   }
-
-    AddState(read_ID, read_Command, Data, ReadOnly, WriteOnly);
-
-}
-
-void XmlReader::ReadGuiSelection(bool ReadOnly, bool WriteOnly)
-{
-    InterfaceData Data;
-    QStringList Selection;
-
-
-    if(ReadOnly)
-        Data.SetType("Data");
-    else
-        Data.SetType("Parameter");
-
-
-    QString read_ID;
-    QString read_Command;
-
-    while(reader.readNextStartElement()){
-       if(reader.name() == QString("ID"))
-            read_ID = reader.readElementText().trimmed();
-       else if(reader.name() == QString("Command"))
-            read_Command = reader.readElementText().trimmed();
-       else if(reader.name() == QString("Selection"))
-            Selection.push_back(reader.readElementText().trimmed());
-       else
-           reader.skipCurrentElement();
-   }
-
-    Data.SetData(GuiSelection(Selection[0],Selection));
-
-    AddState(read_ID, read_Command, Data, ReadOnly, WriteOnly);
-
-}
-
 
 void XmlReader::readVisaConnection()
 {
-    QString ID, Command;
-
-    //Read DataType:
-    QString DT = reader.attributes().value("DataType").trimmed().toString().toLower();
-    bool ReadOnly = false;
-    bool WriteOnly = false;
-
-    if(reader.attributes().hasAttribute("Flag"))
+    const auto attributes = reader.attributes();
+    const QString type = attributes.value("DataType").trimmed().toString().toLower();
+    const QString flag = attributes.value("Flag").trimmed().toString().toLower();
+    const bool optional = attributes.value("Optional").compare(QStringLiteral("true"), Qt::CaseInsensitive) == 0;
+    QString id;
+    QString command;
+    QStringList choices;
+    while (reader.readNextStartElement())
     {
-        if(reader.attributes().value("Flag").trimmed().toString().toLower() == "r")
-            ReadOnly = true;
-        if(reader.attributes().value("Flag").trimmed().toString().toLower() == "w")
-            WriteOnly = true;
-    }
-
-    if(DT == "double")
-            ReadDouble(ReadOnly, WriteOnly);
-    else if (DT == "string")
-            ReadString(ReadOnly, WriteOnly);
-    else if (DT == "boolean")
-            ReadBoolean(ReadOnly, WriteOnly);
-    else if (DT == "guiselection")
-            ReadGuiSelection(ReadOnly, WriteOnly);
-    else if (DT == "int")
-            ReadInt(ReadOnly, WriteOnly);
-    else
-        reader.raiseError("Data Type: " + DT + " is unknown. Known Types are int, double, string, boolean, guiselection!" );
-
-}
-
-
-void XmlReader::readConnection()
-{
-            readIP();
-}
-
-void XmlReader::readIP()
-{
-    IP = reader.attributes().value("IP").toString();
-    reader.skipCurrentElement();
-}
-
-
-void XmlReader::AddState(QString read_ID, QString read_Command, InterfaceData Data, bool ReadOnly, bool WriteOnly)
-{
-
-    if(!read_ID.isEmpty() )
-    {
-        auto ID = DeviceName + "::" + read_ID.trimmed();
-        if(read_Command.isEmpty())
-        {
-            if(WriteOnly)
-            {
-                StateSetCommands[ID] = " ";
-            }
-        }
+        if (reader.name() == QStringLiteral("ID"))
+            id = reader.readElementText().trimmed();
+        else if (reader.name() == QStringLiteral("Command"))
+            command = reader.readElementText().trimmed();
+        else if (reader.name() == QStringLiteral("Selection") && type == "guiselection")
+            choices.append(reader.readElementText().trimmed());
         else
-        {
-            if(WriteOnly)
-            {
-                StateSetCommands[ID] = "VBS '" + read_Command.trimmed() +"=";
-            }
-            else if(ReadOnly)
-            {
-                StateRequests.push_back(QString("VBS? ") + QString("'Return =") + read_Command + QString("'; "));
-                StateIds.push_back(ID);
-            }
-            else
-            {
-                StateRequests.push_back(QString("VBS? ") + QString("'Return =") + read_Command + QString("'; "));
-                StateIds.push_back(ID);
-                StateSetCommands[ID] = "VBS '" + read_Command.trimmed() +"=";
-            }
-        }
-        m_data[ID] = Data;
-        emit Messenger.MessageSender("publish", ID,  Data);
-
+            reader.skipCurrentElement();
     }
+    if (reader.hasError())
+        return;
+
+    InterfaceData value;
+    value.SetType(flag == "a" ? "State" : flag == "r" ? "Data" : "Parameter");
+    if (type == "double")
+        value.SetData(0.0);
+    else if (type == "int")
+        value.SetData(uint32_t{0});
+    else if (type == "string")
+        value.SetData(QStringLiteral(" "));
+    else if (type == "boolean")
+        value.SetData(false);
+    else if (type == "guiselection" && !choices.isEmpty())
+        value.SetData(GuiSelection(choices.first(), choices));
+    else
+    {
+        reader.raiseError("Invalid data type or empty GuiSelection: " + type + " (" + id + ")");
+        return;
+    }
+
+    if (id.isEmpty())
+        return;
+    id.prepend(DeviceName + "::");
+    if (flag == "a")
+    {
+        if (type != "boolean" || command.isEmpty())
+        {
+            reader.raiseError("Action requires a boolean entry and a command: " + id);
+            return;
+        }
+        ActionCommands[id] = "VBS '" + command + "'";
+    }
+    else
+    {
+        if (!command.isEmpty() && flag != "w")
+        {
+            StateRequests.append("VBS? 'Return =" + command + "'; ");
+            StateIds.append(id);
+            if (optional)
+                OptionalIds.insert(id);
+        }
+        if (flag != "r" && (!command.isEmpty() || flag == "w"))
+            StateSetCommands[id] = command.isEmpty() ? QStringLiteral(" ") : "VBS '" + command + "=";
+    }
+    m_data[id] = value;
+    emit Messenger.MessageSender("publish", id, value);
 }

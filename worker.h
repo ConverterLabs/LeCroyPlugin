@@ -22,87 +22,69 @@
 #pragma once
 
 #include <QMutex>
-#include <QSize>
-#include <QThread>
-#include <QWaitCondition>
-#include <boost\function.hpp>
-#include <boost\bind.hpp>
-#include <boost\shared_ptr.hpp>
-
-#include <vector>
-#include <atomic>
-#include <QTime>
+#include <QSet>
 #include <QTimer>
+#include <QWaitCondition>
+#include <map>
 
-#include "Messenger/messengerclass.h"
 #include "DataType/datastorage.h"
+#include "Messenger/messengerclass.h"
 #include "Osci/LeCroyClass.h"
 
+// The legacy host can synchronously ask for symbols during project loading.
+// Keep the published descriptors separate from the live worker data.
+class ScopeSymbols
+{
+public:
+    void Publish(const std::map<QString, DataStorage> &data);
+    InterfaceData *Find(const QString &id);
+    void Close();
 
-class WorkClass: public QObject
+private:
+    QMutex mutex;
+    QWaitCondition changed;
+    std::map<QString, InterfaceData> published;
+    bool ready = false;
+    bool closed = false;
+};
+
+class WorkClass : public QObject
 {
     Q_OBJECT
 
 public:
-    void SetPorts(QString Port_in);
-
-    WorkClass(QString DeviceName_) ;
-    ~WorkClass();
-
-    void Stop(){this->abort = true;}
-
-    MessengerClass* GetMessenger(){return &Messenger;};
-
-    bool HasPublishedSymbols(){return SymbolsPublished;};
-    InterfaceData* GetContainer(QString ID){ return &(m_data[ID]);};
-    bool IsFinished(){return Finished;};
-    bool IsError(){return Error;};
+    WorkClass(QString deviceName, ScopeSymbols &symbols);
+    MessengerClass *GetMessenger() { return &messenger; }
 
 signals:
-    void MessageSender(const QString &Command, const QString &ID, InterfaceData Data);
-    void ThreadFinished();
+    void MessageSender(const QString &command, const QString &id, InterfaceData data);
 
 public slots:
-    void MessageReceiver(const QString &Command, const QString &ID, InterfaceData Data);
-    void process();
-
+    void MessageReceiver(const QString &command, const QString &id, InterfaceData data);
 
 private:
+    void Load(const QString &path);
+    void Poll();
+    void Fail(const QString &reason);
+    void ParseSetCommand(const QString &id, InterfaceData &data);
+    bool WritePendingSettings();
+    void ReadSettings();
+    void ReadChannels();
 
-    void ParseSetCommand(const QString ID,InterfaceData  _data);
-    bool Finished = false;
-    QString DeviceName;
-
-    std::map<QString, DataStorage> m_data;
-    std::atomic<bool> SymbolsPublished = { false };
-
-    bool Abort();
-
-    MessengerClass Messenger;
-    QMutex mutex;
-    QMutex ThreadRunning;
-
-    QMutex SendBufferMutex;
-    std::vector<char> SendBuffer;
-
-    QList<QPair<QString, InterfaceData>> SendQueque;
-    QMutex LockSendQueque;
-
-
-    bool abort = 0;
-    bool Error = 0;
-
-    bool ReadStreams = false;
-    bool Calibrate = false;
-
-    bool XmlRead = false;
-    QStringList StateIds;
-    QStringList StateRequests;
-    QMap<QString, QString> StateSetCommands;
-    QString LastTriggerMode;
-
-    QString IP;
-    LeCroy Osci;
-
-
+    const QString name;
+    ScopeSymbols &symbols;
+    MessengerClass messenger;
+    QTimer pollTimer;
+    LeCroy scope;
+    std::map<QString, DataStorage> data;
+    QList<QPair<QString, InterfaceData>> pendingSettings;
+    QStringList stateIds;
+    QStringList stateRequests;
+    QMap<QString, QString> setCommands;
+    QSet<QString> optionalIds;
+    QMap<QString, QString> actionCommands;
+    QString lastTriggerMode;
+    bool loaded = false;
+    bool readStreams = false;
+    bool calibrate = false;
 };

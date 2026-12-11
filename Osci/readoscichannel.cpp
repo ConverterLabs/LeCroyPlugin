@@ -20,59 +20,42 @@
 ****************************************************************************/
 
 #include "readoscichannel.h"
+#include "WaveformDecoder.h"
 
-ReadOsciChannel::ReadOsciChannel( QString DeviceName_, MessengerClass &messenger_, LeCroy &Osci_ ,  std::map<QString, DataStorage>& data):
-    m_data(data),
-    DeviceName(DeviceName_),
-    Osci(Osci_),
-    messenger(messenger_)
+#include <boost/make_shared.hpp>
+#include <utility>
+
+ReadOsciChannel::ReadOsciChannel(QString deviceName, MessengerClass &messenger, LeCroy &scope,
+                                 std::map<QString, DataStorage> &data)
+    : m_data(data), DeviceName(std::move(deviceName)), Osci(scope), messenger(messenger)
 {
-
 }
 
-void ReadOsciChannel::ReadChannel(int Channel)
+bool ReadOsciChannel::ReadChannel(int channel)
 {
-    QString Chan = "C" + QString::number(Channel);
-    QString IDM = DeviceName + "::Acquisition::MemorySize";
-    if(this->m_data[DeviceName + "::Channel::" + Chan + "::State"].GetBool())
+    const QString name = "C" + QString::number(channel);
+    const auto state = m_data.find(DeviceName + "::Channel::" + name + "::State");
+    if (state == m_data.end())
+        return true;
+    const auto raw = state->second.GetDataRaw();
+    const auto enabled = boost::get<bool>(&raw);
+    if (!enabled || !*enabled)
+        return true;
+
+    auto waveform = DecodeWaveform(Osci.readbin(name + ":WaveForm? ALL"));
+    if (!waveform)
     {
-        std::vector<unsigned char> buffer = this->Osci.readbin(Chan + ":WaveForm? ALL",(int)(this->m_data[IDM].GetDouble()) + 500);
-        if(buffer.size()<500)
-        {
-            messenger.Info("Osci doesn't reply to " + Chan);
-        }
-        else
-        {
-
-            int fp = *((int*)&buffer[124+21])+21+367;
-            int lp = *((int*)&buffer[128+21]);
-            float VERTICAL_GAIN = *((float*)&buffer[156+21]);
-            float VERTICAL_OFFSET = *((float*)&buffer[160+21]);
-            float HORIZ_INTERVAL = *((float*)&buffer[176+21]);
-            double HORIZ_OFFSET = *((double*)&buffer[180+21]);
-
-            //Set new buffered data :)
-            QString ID = DeviceName + "::Buffered::" + Chan;
-            InterfaceData _Data;
-            _Data.SetDataType("vector<double>");
-            _Data.SetType("Data");
-
-            std::vector<double> T;
-            std::vector<double> Y;
-
-            int j = 0;
-            for(int i = fp+1 ;i<lp*2 && i < buffer.size();i=i+2)
-            {
-                int16_t tmp2 = *((int16_t*)&buffer[i]);
-                Y.push_back(tmp2*VERTICAL_GAIN-VERTICAL_OFFSET);
-                double tmp1 = (HORIZ_INTERVAL*(j++)+HORIZ_OFFSET);
-                T.push_back(tmp1);
-            }
-            if(T.size() && Y.size())
-            {
-                _Data.SetData(DataPair( boost::shared_ptr<std::vector<double>>(new std::vector<double>(T)), boost::shared_ptr<std::vector<double>>(new std::vector<double>(Y))));
-                messenger.MessageSender("set", ID,  _Data);
-            }
-        }
+        if (Osci.ErrorString().isEmpty())
+            messenger.Error("Invalid or unsupported waveform from " + name);
+        return false;
     }
+
+    InterfaceData data;
+    data.SetType("Data");
+    data.SetData(DataPair(boost::make_shared<std::vector<double>>(std::move(waveform->time)),
+                          boost::make_shared<std::vector<double>>(std::move(waveform->value))));
+    const QString id = DeviceName + "::Buffered::" + name;
+    m_data.at(id).SetDataRaw(data.GetDataRaw());
+    emit messenger.MessageSender("set", id, data);
+    return true;
 }
